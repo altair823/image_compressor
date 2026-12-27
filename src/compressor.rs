@@ -222,7 +222,7 @@ impl<O: AsRef<Path>, D: AsRef<Path>> Compressor<O, D> {
                 ErrorKind::AlreadyExists,
                 format!(
                     "A file with the same name exists: {}",
-                    target_file.file_name().unwrap().to_str().unwrap()
+                    target_file.file_name().unwrap().to_string_lossy()
                 ),
             )));
         }
