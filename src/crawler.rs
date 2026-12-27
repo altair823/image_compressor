@@ -31,14 +31,11 @@ pub fn get_file_list<O: AsRef<Path>>(root: O) -> io::Result<Vec<PathBuf>> {
             for component in file_list[i].read_dir()? {
                 file_list.push(component.unwrap().path());
             }
-        } else if file_list[i]
+        } else if !file_list[i]
             .file_name()
             .unwrap()
-            .to_str()
-            .unwrap()
-            .chars()
-            .collect::<Vec<_>>()[0]
-            != '.'
+            .to_string_lossy()
+            .starts_with('.')
         {
             image_list.push(file_list[i].to_path_buf());
         }
@@ -120,6 +117,23 @@ pub mod tests {
         test_vec.sort();
         expected_vec.sort();
         assert_eq!(test_vec, expected_vec);
+        cleanup(test_dir);
+    }
+
+    // Linux only: macOS file systems may refuse to create such a file name.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn get_file_list_non_utf8_file_name_test() {
+        use std::ffi::OsStr;
+        use std::os::unix::ffi::OsStrExt;
+
+        let test_dir = PathBuf::from("get_file_list_non_utf8_test_dir");
+        cleanup(&test_dir);
+        fs::create_dir_all(&test_dir).unwrap();
+        let test_file = test_dir.join(OsStr::from_bytes(b"bad\xff.txt"));
+        File::create(&test_file).unwrap();
+        File::create(test_dir.join(".hidden")).unwrap();
+        assert_eq!(get_file_list(&test_dir).unwrap(), vec![test_file]);
         cleanup(test_dir);
     }
 }

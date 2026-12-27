@@ -24,7 +24,7 @@ pub fn delete_recursive<O: AsRef<Path>>(dir: O) -> Result<(), Box<dyn Error>> {
                     Ok(_) => (),
                     Err(_) => does_file_exist = true,
                 }
-            } else if &content_path.file_name().unwrap().to_str().unwrap()[..1] != "." {
+            } else if !content.file_name().to_string_lossy().starts_with('.') {
                 does_file_exist = true;
             }
         }
@@ -116,6 +116,17 @@ mod tests {
         for test_file in test_files {
             assert!(!test_file.is_file());
         }
+        cleanup(test_dir);
+    }
+
+    #[test]
+    fn delete_recursive_non_ascii_file_name_test() {
+        let test_dir = PathBuf::from("delete_recursive_non_ascii_test_dir");
+        cleanup(&test_dir);
+        let test_file = test_dir.join("한글.txt");
+        write_test_file(&test_file).unwrap();
+        assert!(delete_recursive(&test_dir).is_err());
+        assert!(test_file.is_file());
         cleanup(test_dir);
     }
 }

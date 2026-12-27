@@ -388,7 +388,7 @@ fn process_with_sender(
                         &sender,
                         format!(
                             "Compress complete! File: {}",
-                            p.file_name().unwrap().to_str().unwrap()
+                            p.file_name().unwrap().to_string_lossy()
                         ),
                     ),
                     Err(e) => send_message(&sender, e.to_string()),
