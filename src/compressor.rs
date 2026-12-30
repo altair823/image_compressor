@@ -26,6 +26,26 @@ use std::io::{BufReader, BufWriter, ErrorKind, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::{fs, io};
 
+/// The first invalid argument passed to [`Factor::try_new`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FactorError {
+    /// Quality must be finite and in (0, 100].
+    InvalidQuality,
+    /// Size ratio must be finite and in (0, 1].
+    InvalidSizeRatio,
+}
+
+impl std::fmt::Display for FactorError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            Self::InvalidQuality => "quality must be greater than 0 and at most 100",
+            Self::InvalidSizeRatio => "size ratio must be greater than 0 and at most 1",
+        })
+    }
+}
+
+impl Error for FactorError {}
+
 /// Factor struct that used for setting quality and resize ratio in the new image.
 ///
 /// The [`Compressor`] and [`FolderCompressor`](super::FolderCompressor) need `Factor` for compressing images.
@@ -50,6 +70,8 @@ impl Factor {
     /// The `quality` range from 0 to 100 in float,
     /// and `size_ratio` range from 0 to 1 in float.
     ///
+    /// For input that may be invalid, use [`Factor::try_new`] instead.
+    ///
     /// # Panics
     ///
     /// - If the quality value is 0 or less.
@@ -57,14 +79,33 @@ impl Factor {
     /// - If the size ratio value is 0 or less.
     /// - If the size ratio value exceeds 1.
     pub fn new(quality: f32, size_ratio: f32) -> Self {
-        if (quality > 0. && quality <= 100.) && (size_ratio > 0. && size_ratio <= 1.) {
-            Self {
-                quality,
-                size_ratio,
-            }
-        } else {
-            panic!("Wrong Factor argument!");
+        Self::try_new(quality, size_ratio).unwrap_or_else(|_| panic!("Wrong Factor argument!"))
+    }
+
+    /// Create a compression factor without panicking on invalid input.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`FactorError::InvalidQuality`] for quality outside (0, 100],
+    /// or [`FactorError::InvalidSizeRatio`] for a size ratio outside (0, 1].
+    /// Both arguments must be finite; NaN is rejected. Quality is checked first.
+    ///
+    /// ```
+    /// use image_compressor::{Factor, FactorError};
+    /// assert_eq!(Factor::try_new(80.0, 0.8), Ok(Factor::default()));
+    /// assert_eq!(Factor::try_new(80.0, 0.0), Err(FactorError::InvalidSizeRatio));
+    /// ```
+    pub fn try_new(quality: f32, size_ratio: f32) -> Result<Self, FactorError> {
+        if !(quality > 0. && quality <= 100.) {
+            return Err(FactorError::InvalidQuality);
         }
+        if !(size_ratio > 0. && size_ratio <= 1.) {
+            return Err(FactorError::InvalidSizeRatio);
+        }
+        Ok(Self {
+            quality,
+            size_ratio,
+        })
     }
 
     /// Getter for `quality` of `Factor`.
@@ -291,6 +332,38 @@ mod tests {
 
     use image::ImageBuffer;
     use std::path::{Path, PathBuf};
+
+    #[test]
+    fn try_new_preserves_valid_factors() {
+        for (quality, ratio) in [(100.0, 1.0), (0.25, 0.125), (80.0, 0.8)] {
+            let factor = Factor::try_new(quality, ratio).unwrap();
+            assert_eq!(factor.quality(), quality);
+            assert_eq!(factor.size_ratio(), ratio);
+            assert_eq!(factor, Factor::new(quality, ratio));
+        }
+    }
+
+    #[test]
+    fn try_new_identifies_invalid_arguments() {
+        for value in [0.0, -1.0, 101.0, f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
+            assert_eq!(
+                Factor::try_new(value, 1.0),
+                Err(FactorError::InvalidQuality)
+            );
+        }
+        for value in [0.0, -1.0, 1.01, f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
+            assert_eq!(
+                Factor::try_new(80.0, value),
+                Err(FactorError::InvalidSizeRatio)
+            );
+        }
+    }
+
+    #[test]
+    #[should_panic(expected = "Wrong Factor argument!")]
+    fn new_still_panics_on_invalid_input() {
+        Factor::new(80.0, f32::NAN);
+    }
 
     /// Create test directory and an image file in it.
     fn setup<T: AsRef<Path>>(test_name: T) -> (PathBuf, Vec<PathBuf>) {

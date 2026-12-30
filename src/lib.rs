@@ -67,14 +67,14 @@ use std::error::Error;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::Sender;
-use std::sync::{Arc};
+use std::sync::Arc;
 use std::thread;
 
 pub mod compressor;
 pub mod crawler;
 pub mod dir;
 
-pub use compressor::Factor;
+pub use compressor::{Factor, FactorError};
 
 fn try_send_message<T: ToString>(sender: &Option<Sender<T>>, message: T) {
     match sender {
